@@ -94,6 +94,10 @@ jobs:
             echo "The app's built-in current-version tag '$TAG' was not found in the AIA blocks. Update the app's version check before releasing."
             exit 1
           fi
+          if ! grep -F -q '"Theme":"Device Default"' "$CHECK_DIR/src/appinventor/ai_sametgkte/QuestUP/Screen1.scm"; then
+            echo "Screen1 must use the Device Default AppCompat-compatible theme."
+            exit 1
+          fi
           rm -rf "$CHECK_DIR"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"

@@ -1,7 +1,7 @@
 # QuestUP — MIT App Inventor + automatic GitHub Releases
 
 ## What is included
-- `QuestUP.aia` — five game/app screens plus a dedicated update screen.
+- `QuestUP.aia` — five game/app screens plus a dedicated update screen. Screen1 explicitly uses the `Device Default` theme to avoid the AppCompat startup crash reported on some builds.
 - `.github/workflows/release.yml` — GitHub Actions pipeline adapted from the public `further-app-inventor` workflow.
 - `scripts/build_apk.sh` and `scripts/generate_yail.mjs` — headless YAIL generation and MIT App Inventor BuildServer APK build.
 
