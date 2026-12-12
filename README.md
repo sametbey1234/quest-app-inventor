@@ -1,28 +1,34 @@
-# QuestUP — MIT App Inventor + GitHub Releases
+# QuestUP — MIT App Inventor + automatic GitHub Releases
 
 ## What is included
-- `QuestUP.aia` — five-screen game app (home, number game, quiz, scores, settings) plus `UpdateScreen`.
-- `.github/workflows/release.yml` — GitHub Actions workflow adapted from the public `further-app-inventor` pipeline.
+- `QuestUP.aia` — five game/app screens plus a dedicated update screen.
+- `.github/workflows/release.yml` — GitHub Actions pipeline adapted from the public `further-app-inventor` workflow.
 - `scripts/build_apk.sh` and `scripts/generate_yail.mjs` — headless YAIL generation and MIT App Inventor BuildServer APK build.
 
-## Current update settings
-- GitHub repo: `sametbey1234/quest-app-inventor`
-- Current release tag expected by the app: `v1.0`
-- App checks the GitHub latest-release endpoint at startup. If the latest tag differs, it opens an update screen and a choice dialog. “İndir” opens the GitHub Release page; the user downloads the APK and confirms Android installation. It cannot silently install an APK.
-- To update the app's own current-version constant for a future release, edit `v1.0` in the `Screen1` auto-check blocks and the `Settings` blocks in App Inventor, then change `versionname` in the project to `1.1` for tag `v1.1`.
+## Automatic release behavior
+A push to `main` that changes `QuestUP.aia` automatically:
+1. Validates the AIA archive and reads `versionname` from `youngandroidproject/project.properties`.
+2. Builds the APK using MIT App Inventor's BuildServer method.
+3. Creates a GitHub Release tagged `v<versionname>` and attaches both `QuestUP.aia` and the APK.
 
-## Put this into the GitHub repository
-Upload the contents of this folder (not the enclosing folder) to the root of `sametbey1234/quest-app-inventor`, preserving the `.github/workflows/` and `scripts/` directories. The repo currently only has its license, so this supplies the first AIA and workflow.
+No manual Git tag or manual “Draft a release” step is needed. The workflow stops with a clear error if that tag already exists; increase the version before publishing another release.
 
-Recommended first push:
-1. Add all files to the `main` branch.
-2. Wait for the `Build APK & Publish Release` workflow to run. A push to `main` builds an APK artifact.
-3. Create and push tag `v1.0` to publish the initial GitHub Release with both `QuestUP.aia` and the built APK.
-4. Install the APK from that Release. Use the same GitHub Actions build pipeline for every later version to preserve package/signing continuity.
+The project currently expects `versionname=1.0`, so the first automatic release is `v1.0`. The workflow also verifies the AIA's built-in update-check version string matches the release tag.
 
-For the next version, update the AIA and `versionname` to `1.1`, update the app's current tag constant to `v1.1`, push to `main`, then push tag `v1.1`. The workflow publishes the AIA and APK as release assets.
+## App update behavior
+- On launch, the app checks `https://api.github.com/repos/sametbey1234/quest-app-inventor/releases/latest`.
+- If the newest tag is different from the app's current tag `v1.0`, it opens the Update screen and an “İndir / Sonra” dialog.
+- “İndir” opens the GitHub Release page. The user downloads the APK and accepts Android's installer prompt; the app cannot silently install or replace itself.
 
-## Notes
-- The internal project/package name is `QuestUP`; it is a new app package, separate from the earlier `QuestArcade` app.
-- The source is built with the official MIT App Inventor BuildServer method and a headless Blockly/YAIL pass, following the referenced pipeline.
-- This is source + CI configuration; the first APK is produced by GitHub Actions after upload.
+## Upload to the repository
+The current GitHub repository initially contains only `LICENSE`. Upload the **contents** of this starter folder (not the enclosing folder) to the root of `sametbey1234/quest-app-inventor`, preserving `.github/workflows/` and `scripts/`. Commit to `main`. Once the AIA is included, the workflow starts and publishes `v1.0` automatically.
+
+## Publish the next version
+1. In App Inventor, set `versionname` to `1.1` and update the built-in current tag in the update-check blocks from `v1.0` to `v1.1`.
+2. Export the updated project as `QuestUP.aia`, replacing the file in the repository.
+3. Commit the AIA to `main`. Actions automatically builds and publishes Release `v1.1` with the APK and AIA.
+
+Use the same GitHub Actions build pipeline for every release. This is a new app package named `QuestUP`, separate from the earlier `QuestArcade` app.
+
+## Third-party build method
+The workflow and scripts are adapted from the public Apache-2.0 project `https://github.com/baharmikail58-crypto/further-app-inventor`. See `THIRD_PARTY_NOTICES.md` and `LICENSE`.

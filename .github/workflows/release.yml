@@ -1,25 +1,19 @@
-name: Build APK & Publish Release
+name: Build QuestUP and publish release
 
 on:
   push:
     branches:
       - main
     paths:
-      - '**.aia'
-      - 'scripts/**'
-      - '.github/workflows/release.yml'
-    tags:
-      - 'v*'
-      - '[0-9]*'
+      - 'QuestUP.aia'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release tag name (e.g. v1.1)'
-        required: false
-        default: ''
 
 permissions:
   contents: write
+
+concurrency:
+  group: questup-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-and-release:
@@ -42,25 +36,26 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Ant & zip tools
+      - name: Install Ant and zip tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ant zip unzip
 
-      - name: Fetch latest MIT App Inventor sources commit SHA
+      - name: Find MIT App Inventor sources revision
         id: ai_sha
         run: |
           SHA=$(git ls-remote https://github.com/mit-cml/appinventor-sources.git refs/heads/master | awk '{print $1}')
+          test -n "$SHA"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
-      - name: Cache compiled MIT App Inventor BuildServer & BlocklyEditor
+      - name: Cache MIT App Inventor BuildServer and BlocklyEditor
         id: cache_ai
         uses: actions/cache@v4
         with:
           path: ${{ env.AI_SOURCES_DIR }}
           key: ai-sources-${{ runner.os }}-${{ steps.ai_sha.outputs.sha }}
 
-      - name: Build MIT App Inventor BlocklyEditor & BuildServer (on cache miss)
+      - name: Build MIT App Inventor tools (cache miss)
         if: steps.cache_ai.outputs.cache-hit != 'true'
         run: |
           rm -rf "${{ env.AI_SOURCES_DIR }}"
@@ -70,52 +65,62 @@ jobs:
           ant -f blocklyeditor/build.xml BlocklyTestbed
           ant -f buildserver/build.xml BuildServer
 
-      - name: Install Playwright & Chromium for YAIL generation
+      - name: Install Playwright and Chromium for YAIL generation
         run: |
           npm init -y >/dev/null 2>&1 || true
           npm install --no-save playwright
           npx playwright install chromium
 
-      - name: Validate .aia and build .apk
+      - name: Validate AIA and derive release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f QuestUP.aia || { echo 'QuestUP.aia is missing from repository root.'; exit 1; }
+          unzip -tq QuestUP.aia
+          VERSION=$(unzip -p QuestUP.aia youngandroidproject/project.properties | awk -F= '$1=="versionname" {gsub(/\r/,"",$2); print $2}')
+          if [[ ! "$VERSION" =~ ^[0-9]+([.][0-9]+)*$ ]]; then
+            echo "Invalid or missing versionname in AIA project.properties: '$VERSION'"
+            exit 1
+          fi
+          TAG="v${VERSION}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Release tag ${TAG} already exists. Increase versionname in QuestUP.aia before pushing another release."
+            exit 1
+          fi
+          CHECK_DIR=$(mktemp -d)
+          unzip -q QuestUP.aia -d "$CHECK_DIR"
+          if ! grep -R -F -q "$TAG" "$CHECK_DIR/src"; then
+            echo "The app's built-in current-version tag '$TAG' was not found in the AIA blocks. Update the app's version check before releasing."
+            exit 1
+          fi
+          rm -rf "$CHECK_DIR"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release will be created automatically as ${TAG}."
+
+      - name: Build APK from the App Inventor project
         run: |
           mkdir -p dist
           chmod +x scripts/build_apk.sh
-          shopt -s nullglob
-          AIA_FILES=(*.aia)
-          if [ ${#AIA_FILES[@]} -eq 0 ]; then
-            echo "ERROR: No .aia file found in repository root."
-            exit 1
-          fi
-          for f in "${AIA_FILES[@]}"; do
-            echo "=== Validating & building APK for $f ==="
-            unzip -tq "$f"
-            cp "$f" dist/
-            ./scripts/build_apk.sh "$f" "${{ env.AI_SOURCES_DIR }}" dist
-          done
+          cp QuestUP.aia dist/
+          ./scripts/build_apk.sh QuestUP.aia "${{ env.AI_SOURCES_DIR }}" dist
           ls -lh dist/
 
-      - name: Upload APK & AIA workflow artifact
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: app-build-artifacts
-          path: dist/*
+          name: questup-${{ steps.version.outputs.tag }}
+          path: |
+            dist/*.apk
+            dist/*.aia
 
-      - name: Determine release tag
-        id: rel_tag
-        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
-        run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Publish GitHub Release with APK & AIA
-        if: steps.rel_tag.outputs.tag != ''
+      - name: Create GitHub Release automatically
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.rel_tag.outputs.tag }}
-          name: "Release ${{ steps.rel_tag.outputs.tag }}"
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: QuestUP ${{ steps.version.outputs.tag }}
           generate_release_notes: true
           files: |
             dist/*.apk
